@@ -1,7 +1,7 @@
 name: Release
 
-# Pushing a tag equal to the version in manifest.json (for example 1.0.0, without "v")
-# builds the plugin and creates a draft GitHub release with the files Obsidian downloads.
+# A new tag equal to the version in manifest.json (for example 1.0.0, without "v") builds the
+# plugin and attaches the files Obsidian downloads (main.js, manifest.json, styles.css) to its release.
 on:
   push:
     tags:
@@ -33,11 +33,17 @@ jobs:
             exit 1
           fi
 
-      - name: Create draft release
+      # Works both ways: tag pushed from git (creates a draft release), or release
+      # created on GitHub's website (the freshly built files are attached to it).
+      - name: Create or update the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" \
-            --title "${GITHUB_REF_NAME}" \
-            --draft \
-            main.js manifest.json styles.css
+          if gh release view "${GITHUB_REF_NAME}" > /dev/null 2>&1; then
+            gh release upload "${GITHUB_REF_NAME}" main.js manifest.json styles.css --clobber
+          else
+            gh release create "${GITHUB_REF_NAME}" \
+              --title "${GITHUB_REF_NAME}" \
+              --draft \
+              main.js manifest.json styles.css
+          fi
