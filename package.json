@@ -1,6 +1,6 @@
 {
   "name": "pdf-setup",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Obsidian plugin: export notes to PDF with real preview, header, footer and cover page",
   "keywords": [
     "obsidian",

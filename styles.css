@@ -355,6 +355,34 @@ body.pdfs-generating .print > .markdown-preview-view > div:has(> .frontmatter) +
 	margin-top: 0;
 }
 
+/* Exports made by this plugin only: nothing is cut in an awkward place.
+   - Diagrams fit the page width (Obsidian lets wide ones overflow, and the overflow is cut
+     when printed) and their zoom buttons are not printed. !important is needed to override
+     the inline styles Obsidian puts on these elements.
+   - Callouts, diagrams, quotes, images and table rows are not split across two pages.
+   - A heading is not left alone at the bottom of a page. */
+body.pdfs-generating .print .pele-zoom {
+	display: none !important;
+}
+
+body.pdfs-generating .print .mermaid {
+	overflow: visible !important;
+	max-width: 100%;
+}
+
+body.pdfs-generating .print .mermaid svg {
+	max-width: 100% !important;
+	height: auto !important;
+}
+
+body.pdfs-generating .print :is(.callout, .mermaid, blockquote, img, tr) {
+	break-inside: avoid;
+}
+
+body.pdfs-generating .print :is(h1, h2, h3, h4, h5, h6) {
+	break-after: avoid;
+}
+
 /* ---------- Logo picker ---------- */
 .pdfs-image-current {
 	display: flex;

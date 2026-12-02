@@ -1,14 +1,14 @@
 # PDF Setup
 
 [![Latest release](https://img.shields.io/github/v/release/Arp0one/obsidian-pdf-setup?label=release&color=7c3aed)](https://github.com/Arp0one/obsidian-pdf-setup/releases/latest)
-[![Downloads](https://img.shields.io/badge/dynamic/json?logo=obsidian&color=7c3aed&label=downloads&query=%24%5B%22pdf-setup%22%5D.downloads&url=https%3A%2F%2Fraw.githubusercontent.com%2Fobsidianmd%2Fobsidian-releases%2Fmaster%2Fcommunity-plugin-stats.json)](https://obsidian.md/plugins?id=pdf-setup)
+[![Downloads](https://img.shields.io/github/downloads/Arp0one/obsidian-pdf-setup/total?color=7c3aed&label=downloads)](https://github.com/Arp0one/obsidian-pdf-setup/releases)
 [![Obsidian](https://img.shields.io/badge/Obsidian-1.13%2B-7c3aed?logo=obsidian)](https://obsidian.md)
 ![Desktop only](https://img.shields.io/badge/platform-desktop-lightgrey)
 [![License: MIT](https://img.shields.io/github/license/Arp0one/obsidian-pdf-setup?color=blue)](LICENSE)
 
 **Export your notes to PDF like a word processor: see every page before saving, add a header, a footer and a cover page.**
 
-<!-- Screenshot: the export dialog (preview on the left, settings on the right) -->
+![A note exported with PDF Setup: cover page, header and footer](assets/pdf-pages.png)
 
 ## Features
 
@@ -18,13 +18,13 @@
 - 📐 **Page layout**: A4, Letter, A3, A5, Legal or custom size, portrait or landscape, margins.
 - 📝 **Per-note settings**: each note remembers its own header, footer and cover page.
 
-<!-- Screenshot: an exported PDF with a cover page -->
+![The export dialog: real preview on the left, settings on the right](assets/export-dialog.png)
 
 ## Install
 
-**From Obsidian** (once listed): *Settings → Community plugins → Browse*, search for **PDF Setup**, then **Install** and **Enable**.
-
-**Manually**: download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/Arp0one/obsidian-pdf-setup/releases/latest), put them in `<your vault>/.obsidian/plugins/pdf-setup/`, then enable **PDF Setup** in *Settings → Community plugins*.
+1. Download `pdf-setup-x.x.x.zip` from the [latest release](https://github.com/Arp0one/obsidian-pdf-setup/releases/latest).
+2. Unzip it into `<your vault>/.obsidian/plugins/` (you get a `pdf-setup` folder).
+3. In Obsidian, open *Settings → Community plugins*, reload the list and enable **PDF Setup**.
 
 ## Use
 
@@ -33,6 +33,13 @@
 3. Adjust the settings, check the preview, click **Export PDF**.
 
 In the header and footer, `{page}`, `{pages}`, `{title}` and `{date}` are replaced automatically.
+
+<details>
+<summary><b>Cover page settings</b></summary>
+
+![Cover page settings, Banner style](assets/cover-page-settings.png)
+
+</details>
 
 > [!TIP]
 > To open this dialog from Obsidian's own **Export to PDF** command, turn on **Replace the Export to PDF dialog** in the plugin settings.
