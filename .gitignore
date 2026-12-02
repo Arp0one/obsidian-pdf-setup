@@ -1,0 +1,19 @@
+# Editors
+.vscode
+.idea
+*.iml
+
+# npm
+node_modules
+
+# Compiled plugin: attached to GitHub releases, not committed
+main.js
+
+# Source maps
+*.map
+
+# Obsidian plugin settings
+data.json
+
+# macOS
+.DS_Store

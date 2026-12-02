@@ -1,0 +1,507 @@
+/* PDF Setup. Every class is prefixed with "pdfs-". */
+
+/* Pages are paper: white whatever the theme (themes can change it here) */
+body {
+	--pdfs-paper: white;
+}
+
+/* ---------- PDF viewer ---------- */
+.workspace-leaf-content[data-type="pdf-setup-viewer"] > .view-content.pdfs-view {
+	display: flex;
+	flex-direction: column;
+	padding: 0;
+	overflow: hidden;
+}
+
+.pdfs-toolbar {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	flex-wrap: wrap;
+	padding: 4px 8px;
+	border-bottom: 1px solid var(--background-modifier-border);
+	background: var(--background-secondary);
+}
+
+.pdfs-btn.is-active {
+	color: var(--interactive-accent);
+}
+
+.pdfs-page-input {
+	width: 3.5em;
+	height: 26px;
+	padding: 0 4px;
+	text-align: center;
+}
+
+.pdfs-page-count {
+	margin: 0 6px 0 4px;
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+
+.pdfs-zoom-label {
+	min-width: 4.5em;
+	font-size: var(--font-ui-small);
+	background: transparent;
+	box-shadow: none;
+}
+
+.pdfs-sep {
+	width: 1px;
+	height: 18px;
+	margin: 0 6px;
+	background: var(--background-modifier-border);
+}
+
+.pdfs-scroll {
+	position: relative; /* reference for the pages' offsetTop */
+	flex: 1;
+	overflow: auto;
+	background: var(--background-secondary-alt);
+}
+
+.pdfs-pages {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 16px; /* PAGE_GAP in pdfView.ts */
+	padding: 16px;
+	width: max-content;
+	min-width: 100%;
+}
+
+.pdfs-page {
+	position: relative;
+	flex: none;
+	background: var(--pdfs-paper);
+	box-shadow: var(--shadow-s);
+}
+
+.pdfs-page-canvas,
+.pdfs-page-canvas canvas {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+}
+
+.pdfs-error {
+	padding: 2em;
+	color: var(--text-error);
+}
+
+/* Header and footer shown over the pages (same font and position as in the exported PDF) */
+.pdfs-hf {
+	position: absolute;
+	left: var(--pdfs-margin-h);
+	right: var(--pdfs-margin-h);
+	font-family: Helvetica, Arial, sans-serif;
+	font-size: var(--pdfs-font-size);
+	line-height: 1;
+	color: var(--pdfs-color);
+	display: grid;
+	grid-template-columns: 1fr auto 1fr;
+	white-space: pre;
+	overflow: hidden;
+	pointer-events: none;
+	user-select: none;
+}
+
+.pdfs-hf > span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.pdfs-hf.is-hidden {
+	display: none;
+}
+
+.pdfs-header {
+	top: var(--pdfs-margin-v);
+}
+
+.pdfs-footer {
+	bottom: var(--pdfs-margin-v);
+}
+
+.pdfs-align-left {
+	text-align: left;
+}
+
+.pdfs-align-center {
+	text-align: center;
+}
+
+.pdfs-align-right {
+	text-align: right;
+}
+
+/* ---------- Export dialog: preview on the left, settings on the right ---------- */
+/* Fixed height: the preview and the settings scroll on their own, the buttons stay visible. */
+.pdfs-modal {
+	width: min(1100px, 96vw);
+	height: min(92vh, 980px);
+	display: flex;
+	flex-direction: column;
+}
+
+.pdfs-modal.is-zoomed {
+	width: min(1500px, 98vw);
+}
+
+.pdfs-modal > .modal-content {
+	flex: 1;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+}
+
+.pdfs-layout {
+	flex: 1;
+	min-height: 0;
+	display: grid;
+	grid-template-columns: minmax(300px, 1.15fr) minmax(340px, 1fr);
+	gap: 24px;
+}
+
+.pdfs-modal.is-zoomed .pdfs-layout {
+	grid-template-columns: minmax(0, 1.5fr) minmax(0, 0.8fr);
+}
+
+.pdfs-layout-preview {
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+}
+
+.pdfs-layout-form {
+	min-height: 0;
+	overflow-y: auto;
+	padding-right: 8px;
+}
+
+.pdfs-modal-footer {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+	padding-top: 12px;
+	margin-top: 12px;
+	border-top: 1px solid var(--background-modifier-border);
+}
+
+/* Narrow windows: one column, the whole content scrolls, buttons still at the bottom */
+@media (max-width: 800px) {
+	.pdfs-layout,
+	.pdfs-modal.is-zoomed .pdfs-layout {
+		grid-template-columns: minmax(0, 1fr);
+		overflow-y: auto;
+	}
+
+	.pdfs-layout-form {
+		overflow-y: visible;
+	}
+
+	.pdfs-pv-stage {
+		height: 60vh;
+	}
+}
+
+.pdfs-hidden {
+	display: none;
+}
+
+/* ---------- Header and footer editor ---------- */
+.pdfs-zones-setting .setting-item-control {
+	flex-direction: column;
+	align-items: stretch;
+	gap: 6px;
+}
+
+.pdfs-zones {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	width: 100%;
+	max-width: 360px;
+}
+
+.pdfs-zone {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.pdfs-zone input[type="text"] {
+	flex: 1;
+	min-width: 0;
+}
+
+/* Same width for every position menu (Left, Center, Right), so texts and menus line up in
+   columns. Obsidian sizes dropdowns to their content: the width is fixed strictly here. */
+.pdfs-zones .pdfs-zone select.dropdown {
+	flex: 0 0 7.5em;
+	width: 7.5em;
+	min-width: 7.5em;
+	max-width: 7.5em;
+}
+
+.pdfs-zones-empty {
+	color: var(--text-faint);
+	font-size: var(--font-ui-small);
+}
+
+.pdfs-zone-add {
+	display: flex;
+	justify-content: flex-end;
+}
+
+/* ---------- Preview ---------- */
+.pdfs-pv-nav {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	margin-bottom: 6px;
+}
+
+.pdfs-pv-label {
+	flex: 1;
+	padding-left: 4px;
+	text-align: left;
+	font-size: var(--font-ui-small);
+	color: var(--text-muted);
+}
+
+.pdfs-pv-stage {
+	position: relative;
+	flex: 1;
+	min-height: 240px;
+}
+
+.pdfs-pv-scroll:focus {
+	outline: none;
+}
+
+.pdfs-pv-scroll {
+	scrollbar-gutter: stable; /* page width does not change when the scrollbar appears */
+	height: 100%;
+	overflow-y: auto;
+	border-radius: var(--radius-m);
+	background: var(--background-secondary-alt);
+}
+
+.pdfs-pv-pages {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 12px; /* matches the 12 px spacing in exportModal.ts */
+	padding: 12px;
+}
+
+.pdfs-pv-page {
+	flex: none;
+	background: var(--pdfs-paper);
+	box-shadow: var(--shadow-s);
+}
+
+.pdfs-canvas {
+	display: block;
+	width: 100%;
+	height: auto;
+}
+
+.pdfs-pv-status {
+	display: none;
+	position: absolute;
+	inset: 0;
+	align-items: center;
+	justify-content: center;
+	padding: 1em;
+	text-align: center;
+	font-size: var(--font-ui-small);
+	color: var(--text-muted);
+	border-radius: var(--radius-m);
+	background: color-mix(in srgb, var(--background-primary) 75%, transparent);
+}
+
+.pdfs-pv-status.is-visible {
+	display: flex;
+}
+
+.pdfs-pv-status.is-error {
+	color: var(--text-error);
+}
+
+/* While a preview is generated, hide Obsidian's full-window "Preparing PDF" screen
+   (the work happens in a hidden window; the preview shows its own progress). */
+body.pdfs-generating > .progress-bar-container {
+	display: none;
+}
+
+/* Exports made by this plugin only (the class is set while it generates a PDF and copied by
+   Obsidian into its hidden print window): the note starts right at the top margin.
+   - Obsidian pads the printed note by --file-margins (32 px) on every side; top and bottom are
+     removed here. Left and right are kept: pageOptions.ts already takes them off the page margins.
+   - The first element (title or paragraph) loses its top margin. With properties, Obsidian
+     puts a hidden ".frontmatter" block first: the element after it is the first one shown. */
+body.pdfs-generating .print {
+	--file-margins: 0 var(--size-4-8);
+}
+
+body.pdfs-generating .print > .markdown-preview-view > :first-child,
+body.pdfs-generating .print > .markdown-preview-view > div:first-child > :first-child,
+body.pdfs-generating .print > .markdown-preview-view > div:has(> .frontmatter) + div > :first-child {
+	margin-top: 0;
+}
+
+/* ---------- Logo picker ---------- */
+.pdfs-image-current {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	max-width: 220px;
+	font-size: var(--font-ui-small);
+}
+
+.pdfs-image-thumb {
+	width: 40px;
+	height: 40px;
+	flex: none;
+	object-fit: contain;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+	background: var(--pdfs-paper);
+}
+
+.pdfs-image-name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.pdfs-image-missing {
+	color: var(--text-error);
+}
+
+.pdfs-image-item {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+
+.pdfs-image-folder {
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
+
+.pdfs-modal-buttons {
+	border-top: none;
+}
+
+/* ---------- Foldable sections of the export dialog ---------- */
+.pdfs-section {
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.pdfs-section-title {
+	display: flex;
+	align-items: baseline;
+	gap: 12px;
+	cursor: pointer;
+	padding: 10px 0;
+	font-size: var(--font-ui-medium);
+	font-weight: var(--font-semibold);
+	color: var(--text-normal);
+	user-select: none;
+}
+
+.pdfs-section-title::before {
+	content: "›";
+	display: inline-block;
+	width: 0.8em;
+	transition: transform 0.15s ease;
+	color: var(--text-muted);
+}
+
+.pdfs-section[open] > .pdfs-section-title::before {
+	transform: rotate(90deg);
+}
+
+.pdfs-section-title::-webkit-details-marker {
+	display: none;
+}
+
+.pdfs-section-title {
+	list-style: none;
+}
+
+.pdfs-section-title:hover {
+	color: var(--text-accent);
+}
+
+/* Current values, shown next to the title of a folded section */
+.pdfs-section-summary {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	text-align: right;
+	font-size: var(--font-ui-small);
+	font-weight: normal;
+	color: var(--text-muted);
+}
+
+.pdfs-subsection {
+	margin: 4px 0 4px 12px;
+}
+
+.pdfs-subsection-title {
+	cursor: pointer;
+	padding: 6px 0;
+	font-size: var(--font-ui-small);
+	color: var(--text-muted);
+}
+
+.pdfs-subsection-title:hover {
+	color: var(--text-accent);
+}
+
+.pdfs-section-body {
+	padding-bottom: 8px;
+}
+
+/* Custom paper size: width × height mm on one line */
+.pdfs-custom-size input[type="number"] {
+	width: 5.5em;
+}
+
+.pdfs-times,
+.pdfs-unit {
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+
+/* Custom margins: four small fields */
+.pdfs-margin-grid {
+	display: grid;
+	grid-template-columns: repeat(2, auto);
+	gap: 6px 12px;
+}
+
+.pdfs-margin-cell {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 6px;
+}
+
+.pdfs-margin-cell input[type="number"] {
+	width: 5em;
+}
+
+.pdfs-number {
+	width: 5.5em;
+}

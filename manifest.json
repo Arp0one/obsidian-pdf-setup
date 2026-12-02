@@ -1,0 +1,10 @@
+{
+  "id": "pdf-setup",
+  "name": "PDF Setup",
+  "version": "1.0.0",
+  "minAppVersion": "1.13.0",
+  "description": "Export notes to PDF with a real page preview, word-processor-style headers, footers and a cover page. Also views PDF files with headers and footers.",
+  "author": "Arp0one",
+  "isDesktopOnly": true,
+  "authorUrl": "https://github.com/Arp0one"
+}
