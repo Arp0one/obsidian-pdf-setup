@@ -17,3 +17,12 @@ data.json
 
 # macOS
 .DS_Store
+
+# Secrets
+.env
+.env.*
+*.pem
+*.key
+
+# Audit backups (local only)
+.audit

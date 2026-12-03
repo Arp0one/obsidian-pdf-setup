@@ -1,13 +1,15 @@
-import { App, ButtonComponent, Modal, Notice, Setting, TFile, debounce, setIcon } from "obsidian";
+import { App, ButtonComponent, DropdownComponent, Modal, Notice, Setting, TFile, debounce, setIcon } from "obsidian";
 import type PdfSetupPlugin from "../main";
-import { CUSTOM_MARGIN_KEYS, CUSTOM_MAX_MM, CUSTOM_MIN_MM, FileOverride, MARGIN_MAX_MM, MARGIN_PRESETS, MarginPreset, OVERRIDE_KEYS, OverrideKey, PdfSetupSettings, Zone } from "../settings/model";
-import { COVER_FIELDS, FieldAccess, FieldDef, HEADER_FOOTER_FIELDS, renderField } from "../ui/fields";
-import { marginsMm, pageOptions } from "../pdf/pageOptions";
+import { CUSTOM_MARGIN_KEYS, CUSTOM_MAX_MM, CUSTOM_MIN_MM, DEFAULT_SETTINGS, FileOverride, MARGIN_MAX_MM, MARGIN_PRESETS, MarginPreset, OVERRIDE_KEYS, OverrideKey, PROFILE_KEYS, PdfSetupSettings, Profile, ProfileValues, Zone, profileValues, sameProfileName, COVER_STYLES, CoverStyle } from "../settings/model";
+import { NameModal } from "../ui/nameModal";
+import { COVER_FIELDS, FieldAccess, FieldDef, HEADER_FOOTER_FIELDS, WATERMARK_FIELDS, renderField } from "../ui/fields";
+import { maxLogoHeight, pageOptions } from "../pdf/pageOptions";
 import { stampPdf } from "../pdf/stamp";
+import { fileNameFrom, formatDate, noteProps } from "../pdf/headerFooter";
 import { StaleRequestError, generateNotePdf } from "./obsidianPrint";
 import { PdfDocument, openPdf, renderPageToCanvas } from "../platform/pdfjs";
-import { desktop } from "../platform/desktop";
-import { describeError } from "./errors";
+import { desktop, openWithSystem } from "../platform/desktop";
+import { describeError, logError } from "./errors";
 import { t } from "../i18n";
 
 /** Open or folded sections of the export dialog, remembered while Obsidian runs. */
@@ -25,6 +27,11 @@ interface PreviewPage {
  * The note is laid out by Obsidian's own engine, then header, footer and cover are added.
  * The saved file is exactly the one displayed.
  */
+/** The plugin's default settings, as a profile ("Default settings" and new profiles). */
+function defaultValues(): ProfileValues {
+	return profileValues(DEFAULT_SETTINGS);
+}
+
 export class ExportModal extends Modal {
 	/** Working copy of the header, footer and cover fields */
 	private values: FileOverride = {};
@@ -47,14 +54,25 @@ export class ExportModal extends Modal {
 	private statusEl!: HTMLElement;
 	private scrollEl!: HTMLElement;
 	private labelEl!: HTMLElement;
+	private pageInput!: HTMLInputElement;
+	private pageTotalEl!: HTMLElement;
 	private coverFieldsEl!: HTMLElement;
 	/** Refreshes the summaries shown next to the section titles */
 	private summaries: (() => void)[] = [];
 	/** Shows or hides fields that depend on another field (custom title size…) */
 	private conditional: (() => void)[] = [];
+	/** Refresh the logo height limits when the page margins change */
+	private marginWatchers: (() => void)[] = [];
+	private formEl!: HTMLElement;
+	/** Profile last chosen or saved in this dialog ("" = none) */
+	private selectedProfile = "";
+	private profileDropdown: DropdownComponent | null = null;
+	private profileUpdateEl: HTMLElement | null = null;
+	private resetEl: HTMLElement | null = null;
 	private exportBtn!: ButtonComponent;
 
 	private scheduleRefresh = debounce(() => void this.refresh(), 300, true);
+	private scheduleJump = debounce((jump: () => void) => jump(), 250, true);
 
 	constructor(
 		app: App,
@@ -67,9 +85,9 @@ export class ExportModal extends Modal {
 		for (const k of OVERRIDE_KEYS) values[k] = eff[k];
 	}
 
-	/** Global settings + working copy */
+	/** Starting point (settings and default profile) + working copy */
 	private effective(): PdfSetupSettings {
-		return { ...this.plugin.settings, ...this.values };
+		return { ...this.plugin.baseSettings(), ...this.values };
 	}
 
 	onOpen() {
@@ -80,6 +98,13 @@ export class ExportModal extends Modal {
 		const side = wrap.createDiv({ cls: "pdfs-layout-preview" });
 		const form = wrap.createDiv({ cls: "pdfs-layout-form" });
 		this.buildPreview(side);
+		this.formEl = form;
+		// A note without settings of its own starts from the default profile, page included
+		const preset = this.plugin.defaultProfile();
+		if (preset && !this.plugin.hasFileOverride(this.file)) this.applyProfileValues(preset);
+		// A note exported with a profile and not changed since shows that profile; a note with
+		// the default settings shows "Default settings", even if a profile has the same values
+		this.selectedProfile = this.isDefault() ? "" : (this.matchingProfile()?.name ?? "");
 		this.buildForm(form);
 		this.buildFooter(this.contentEl.createDiv({ cls: "pdfs-modal-footer" }));
 		// Focus the preview rather than the first button (no focus ring on open);
@@ -92,6 +117,7 @@ export class ExportModal extends Modal {
 		this.closed = true;
 		this.token++;
 		this.scheduleRefresh.cancel();
+		this.scheduleJump.cancel();
 		if (this.scrollFrame) window.cancelAnimationFrame(this.scrollFrame);
 		this.observer?.disconnect();
 		void this.pdf?.destroy();
@@ -106,6 +132,7 @@ export class ExportModal extends Modal {
 	 * stays readable. Options rarely changed per export live in the plugin settings instead.
 	 */
 	private buildForm(form: HTMLElement) {
+		this.buildProfileRow(form);
 		const s = this.plugin.settings;
 		const pageChanged = () => {
 			void this.plugin.saveSettings();
@@ -163,18 +190,157 @@ export class ExportModal extends Modal {
 		const cover = this.section(form, "cover", t.settings.coverHeading, () =>
 			this.values.coverEnabled ? t.coverStyles[this.values.coverStyle ?? "classic"] : t.settings.off
 		);
-		const pick = (keys: OverrideKey[]) => COVER_FIELDS.filter((f) => keys.includes(f.key));
+		// Fields in the order given here
+		const pick = (keys: OverrideKey[]) => keys.flatMap((k) => COVER_FIELDS.filter((f) => f.key === k));
 		this.fields(cover, pick(["coverEnabled"]));
-		// Details only show when the cover page is on; less common ones are folded once more
+		// Details only show when the cover page is on, grouped in small titled blocks
 		this.coverFieldsEl = cover.createDiv({ cls: "pdfs-cover-fields" });
-		this.fields(this.coverFieldsEl, pick(["coverStyle", "coverTitle", "coverSubtitle", "coverAuthor", "coverDate"]));
-		const more = this.coverFieldsEl.createEl("details", { cls: "pdfs-subsection" });
-		more.open = sectionState.get("coverMore") ?? false;
-		more.createEl("summary", { cls: "pdfs-subsection-title", text: t.exportModal.moreOptions });
-		more.addEventListener("toggle", () => sectionState.set("coverMore", more.open));
-		this.fields(more, pick(["coverColor", "coverTitleSize", "coverTitleSizeCustom", "coverLogo", "coverLogoAlign"]));
+		this.styleBlock(this.block(this.coverFieldsEl, t.coverBlocks.style));
+		this.fields(this.block(this.coverFieldsEl, t.coverBlocks.text), pick(["coverTitle", "coverSubtitle", "coverAuthor", "coverDate", "coverTitleSize", "coverTitleSizeCustom"]));
+		this.fields(this.block(this.coverFieldsEl, t.coverBlocks.colors), pick(["coverColor", "coverGradient", "coverColor2"]));
+		this.fields(this.block(this.coverFieldsEl, t.coverBlocks.logo1), pick(["coverLogo", "coverLogoSize", "coverLogoAlign", "coverLogoX", "coverLogoY"]));
+		this.fields(this.block(this.coverFieldsEl, t.coverBlocks.logo2), pick(["coverLogo2", "coverLogo2Size", "coverLogo2Align", "coverLogo2X", "coverLogo2Y"]));
+		this.fields(this.block(this.coverFieldsEl, t.coverBlocks.numbering), pick(["coverCounts"]));
 		this.updateCoverVisibility();
 
+		const watermark = this.section(form, "watermark", t.settings.watermarkHeading, () => this.values.watermarkText?.trim() || t.settings.off);
+		this.fields(watermark, WATERMARK_FIELDS);
+
+	}
+
+	// ---------- Profiles ----------
+
+
+	/** Profile menu, "update profile" and "save as profile" buttons, above the sections. */
+	private buildProfileRow(form: HTMLElement) {
+		const row = new Setting(form).setName(t.profiles.label).setClass("pdfs-profile-row");
+		row.addDropdown((d) => {
+			this.profileDropdown = d;
+			d.onChange((name) => {
+				// "Default settings" puts everything back to the plugin's defaults
+				const profile = this.plugin.settings.profiles.find((p) => p.name === name) ?? { name: "", values: defaultValues() };
+				this.applyProfile(profile);
+			});
+		});
+		row.addExtraButton((b) => {
+			b.setIcon("rotate-ccw")
+				.setTooltip(t.profiles.reset)
+				.onClick(() => this.applyProfile({ name: "", values: defaultValues() }));
+			this.resetEl = b.extraSettingsEl;
+		});
+		row.addExtraButton((b) => {
+			b.setIcon("save")
+				.setTooltip(t.profiles.update)
+				.onClick(() => void this.updateSelectedProfile());
+			this.profileUpdateEl = b.extraSettingsEl;
+		});
+		row.addExtraButton((b) =>
+			b
+				.setIcon("plus")
+				.setTooltip(t.profiles.saveAs)
+				.onClick(() => this.saveAsProfile())
+		);
+		this.updateProfileState();
+	}
+
+	/** The profile settings shown in this dialog right now. */
+	private currentProfileValues(): ProfileValues {
+		return profileValues(this.effective());
+	}
+
+	/** True when the dialog holds exactly the plugin's default settings. */
+	private isDefault(): boolean {
+		return JSON.stringify(this.currentProfileValues()) === JSON.stringify(defaultValues());
+	}
+
+	/** The profile with exactly these settings; the chosen one first, when several match. */
+	private matchingProfile(): Profile | undefined {
+		const current = JSON.stringify(this.currentProfileValues());
+		const same = (p: Profile) => JSON.stringify(p.values) === current;
+		const profiles = this.plugin.settings.profiles;
+		const chosen = profiles.find((p) => p.name === this.selectedProfile);
+		return chosen && same(chosen) ? chosen : profiles.find(same);
+	}
+
+	/**
+	 * Fills the profile menu: "Default settings" first (the plugin's defaults, like a built-in
+	 * profile that cannot be changed), then the user's profiles. The chosen entry shows
+	 * "(modified)" when the settings differ from it; the update button only shows for a
+	 * user's profile.
+	 */
+	private updateProfileState() {
+		const d = this.profileDropdown;
+		if (!d) return;
+		// The chosen entry only changes when the user picks another one in the menu
+		const profiles = this.plugin.settings.profiles;
+		const selected = profiles.find((p) => p.name === this.selectedProfile);
+		if (!selected) this.selectedProfile = "";
+		const current = JSON.stringify(this.currentProfileValues());
+		const modified = current !== JSON.stringify(selected ? selected.values : defaultValues());
+
+		d.selectEl.empty();
+		d.addOption("", !selected && modified ? t.profiles.modified(t.profiles.none) : t.profiles.none);
+		for (const p of profiles) d.addOption(p.name, p === selected && modified ? t.profiles.modified(p.name) : p.name);
+		d.setValue(selected ? selected.name : "");
+		this.profileUpdateEl?.toggleClass("pdfs-hidden", !(selected && modified));
+		// Reset only when there is something to reset
+		this.resetEl?.toggleClass("pdfs-hidden", this.isDefault());
+	}
+
+	/** Applies a profile to the whole dialog, then rebuilds the form with its values. */
+	private applyProfile(profile: Profile) {
+		this.applyProfileValues(profile);
+		this.selectedProfile = profile.name;
+		this.rebuildForm();
+		this.changed(true);
+	}
+
+	/** Copies a profile into this note's settings (and the shared page settings). */
+	private applyProfileValues(profile: Profile) {
+		const values = this.values as Record<string, unknown>;
+		const settings = this.plugin.settings as unknown as Record<string, unknown>;
+		const own = new Set<string>(OVERRIDE_KEYS);
+		for (const key of PROFILE_KEYS) {
+			const value = structuredClone(profile.values[key]);
+			if (own.has(key)) values[key] = value;
+			else settings[key] = value; // page options are shared settings
+		}
+		void this.plugin.saveSettings();
+	}
+
+	private rebuildForm() {
+		this.formEl.empty();
+		this.summaries = [];
+		this.conditional = [];
+		this.marginWatchers = [];
+		this.buildForm(this.formEl);
+	}
+
+	private saveAsProfile() {
+		new NameModal(this.app, t.profiles.newTitle, t.profiles.namePlaceholder, (name) => {
+			const existing = this.plugin.settings.profiles.find((p) => sameProfileName(p.name, name));
+			if (existing) return t.profiles.exists(existing.name);
+			void this.createProfile(name);
+			return null;
+		}).open();
+	}
+
+	/**
+	 * A new profile starts from scratch (default settings) and is applied at once: the user
+	 * then sets it up and saves the changes with the update button.
+	 */
+	private async createProfile(name: string) {
+		await this.plugin.saveProfile(name, defaultValues());
+		const profile = this.plugin.settings.profiles.find((p) => p.name === name);
+		if (profile) this.applyProfile(profile);
+		new Notice(t.profiles.saved(name));
+	}
+
+	private async updateSelectedProfile() {
+		if (!this.selectedProfile) return;
+		await this.plugin.saveProfile(this.selectedProfile, this.currentProfileValues(), true);
+		this.updateProfileState();
+		new Notice(t.profiles.updated(this.selectedProfile));
 	}
 
 	/** Top, bottom, left and right margins in millimetres, shown when the margins are Custom. */
@@ -234,6 +400,49 @@ export class ExportModal extends Modal {
 		return row;
 	}
 
+	/** Small titled group of settings inside a section. */
+	private block(parent: HTMLElement, title: string): HTMLElement {
+		const block = parent.createDiv({ cls: "pdfs-block" });
+		block.createDiv({ cls: "pdfs-block-title", text: title });
+		return block;
+	}
+
+	/**
+	 * Cover styles as small clickable pictures of the page, drawn in the current colors, so a
+	 * style is chosen by its look rather than its name.
+	 */
+	private styleBlock(container: HTMLElement) {
+		const grid = container.createDiv({ cls: "pdfs-style-grid", attr: { role: "radiogroup", "aria-label": t.fields.coverStyle } });
+		const buttons = new Map<CoverStyle, HTMLElement>();
+		for (const style of COVER_STYLES) {
+			const button = grid.createEl("button", { cls: "pdfs-style-option", attr: { type: "button", role: "radio" } });
+			const thumb = button.createDiv({ cls: `pdfs-style-thumb is-${style}` });
+			thumb.createDiv({ cls: "pdfs-thumb-fill" });
+			thumb.createDiv({ cls: "pdfs-thumb-title" });
+			thumb.createDiv({ cls: "pdfs-thumb-line" });
+			thumb.createDiv({ cls: "pdfs-thumb-line is-short" });
+			button.createDiv({ cls: "pdfs-style-name", text: t.coverStyles[style] });
+			button.addEventListener("click", () => {
+				this.values.coverStyle = style;
+				this.changed(true);
+			});
+			buttons.set(style, button);
+		}
+		// Selection and colors follow every change (accent color, gradient)
+		const update = () => {
+			const current = this.values.coverStyle ?? "classic";
+			for (const [style, button] of buttons) {
+				button.toggleClass("is-active", style === current);
+				button.setAttr("aria-checked", String(style === current));
+			}
+			const accent = this.values.coverColor ?? "#1f3864";
+			const second = this.values.coverGradient && this.values.coverColor2 ? this.values.coverColor2 : accent;
+			grid.setCssProps({ "--pdfs-thumb-accent": accent, "--pdfs-thumb-accent-2": second });
+		};
+		this.summaries.push(update);
+		update();
+	}
+
 	/**
 	 * Foldable section; returns its body. Folded by default; whether it is open is remembered
 	 * while Obsidian runs. The summary next to the title is refreshed after each change.
@@ -270,11 +479,16 @@ export class ExportModal extends Modal {
 				if (key === "coverEnabled") this.updateCoverVisibility();
 				// Typing waits for a pause; choices refresh at once
 				const def = defs.find((d) => d.key === key);
-				this.changed(!def || !["text", "zones", "number"].includes(def.type));
+				this.changed(!def || !["text", "zones", "number", "slider", "color"].includes(def.type));
 			},
 		};
 		for (const def of defs) {
-			const setting = renderField(container, def, access, { app: this.app, sourcePath: this.file.path });
+			const setting = renderField(container, def, access, {
+				app: this.app,
+				sourcePath: this.file.path,
+				logoMax: (part) => maxLogoHeight(this.effective(), part),
+				onMarginsChange: (refresh) => this.marginWatchers.push(refresh),
+			});
 			const when = def.visibleWhen;
 			if (when) this.conditional.push(() => setting.settingEl.toggleClass("pdfs-hidden", !when((k) => values[k])));
 		}
@@ -289,6 +503,8 @@ export class ExportModal extends Modal {
 		this.version++;
 		for (const update of this.summaries) update();
 		for (const update of this.conditional) update();
+		for (const refresh of this.marginWatchers) refresh();
+		this.updateProfileState();
 		if (immediate) {
 			this.scheduleRefresh.cancel();
 			void this.refresh();
@@ -302,7 +518,29 @@ export class ExportModal extends Modal {
 	private buildPreview(side: HTMLElement) {
 		// Page number on the left; previous, next and enlarge grouped on the right
 		const nav = side.createDiv({ cls: "pdfs-pv-nav" });
-		this.labelEl = nav.createDiv({ cls: "pdfs-pv-label", text: t.preview.title });
+		// "Cover page" when on it, then the page number (typed to jump to a page) and the total
+		const label = nav.createDiv({ cls: "pdfs-pv-label" });
+		this.labelEl = label.createSpan({ cls: "pdfs-pv-cover", text: t.preview.title });
+		this.pageInput = label.createEl("input", {
+			cls: "pdfs-pv-page",
+			attr: { type: "number", min: "1", "aria-label": t.preview.goToPage },
+		});
+		this.pageTotalEl = label.createSpan();
+		this.pageInput.addClass("pdfs-hidden");
+		// Goes to the page as soon as a valid number is typed (after a short pause), at once
+		const jump = () => {
+			const n = Math.round(Number(this.pageInput.value));
+			if (this.pageInput.value.trim() && Number.isFinite(n) && n >= 1 && n <= this.pages.length) this.scrollToPage(n - 1, false);
+		};
+		this.pageInput.addEventListener("input", () => this.scheduleJump(jump));
+		this.pageInput.addEventListener("keydown", (e) => {
+			if (e.key === "Enter") {
+				e.preventDefault();
+				this.scheduleJump.cancel();
+				jump();
+				this.pageInput.blur();
+			}
+		});
 		this.iconButton(nav, "chevron-up", t.preview.previous, () => this.scrollToPage(this.current - 1));
 		this.iconButton(nav, "chevron-down", t.preview.next, () => this.scrollToPage(this.current + 1));
 		this.iconButton(nav, "maximize-2", t.preview.zoom, () => {
@@ -350,16 +588,17 @@ export class ExportModal extends Modal {
 				if (token !== this.token) return;
 			}
 			this.setStatus(t.preview.stamping);
-			const logo = s.coverEnabled ? await this.plugin.readLogo(s.coverLogo) : null;
-			const logoPath = s.coverLogo.trim();
-			if (s.coverEnabled && logoPath && !logo && this.warnedLogo !== logoPath) {
-				this.warnedLogo = logoPath;
-				new Notice(t.image.missing(logoPath));
+			const { logo, logo2, insets, images, logoMax } = await this.plugin.stampExtras(s);
+			// A cover logo that cannot be read is reported once
+			for (const [path, data] of [[s.coverLogo.trim(), logo], [s.coverLogo2.trim(), logo2]] as const) {
+				if (s.coverEnabled && path && !data && this.warnedLogo !== path) {
+					this.warnedLogo = path;
+					new Notice(t.image.missing(path));
+				}
 			}
-			// Header and footer line up with the page margins, like in a word processor
-			const mm = marginsMm(s);
-			const insets = { left: (mm.left * 72) / 25.4, right: (mm.right * 72) / 25.4 };
-			const stamped = await stampPdf(this.base.bytes, s, this.file.basename, { cover: true, logo, insets });
+			// Note properties, for {author} and the like
+			const props = noteProps(this.app.metadataCache.getFileCache(this.file)?.frontmatter);
+			const stamped = await stampPdf(this.base.bytes, s, this.file.basename, { cover: true, logo, logo2, insets, images, logoMax, props, watermark: true });
 			if (token !== this.token) return;
 			this.stamped = stamped;
 			this.stampedVersion = version;
@@ -373,7 +612,7 @@ export class ExportModal extends Modal {
 			if (token === this.token) this.setStatus(null);
 		} catch (e) {
 			if (e instanceof StaleRequestError || token !== this.token) return;
-			console.error("[pdf-setup]", e);
+			logError(e);
 			if (!this.closed) this.setStatus(t.preview.failed(describeError(e)), true);
 		}
 	}
@@ -459,12 +698,19 @@ export class ExportModal extends Modal {
 		}
 		this.current = current;
 		const total = this.pages.length;
-		if (total) this.labelEl.setText(t.preview.pageLabel(this.effective().coverEnabled && current === 0, current + 1, total));
+		if (!total) return;
+		this.labelEl.setText(this.effective().coverEnabled && current === 0 ? t.preview.coverPage : "");
+		this.pageInput.removeClass("pdfs-hidden");
+		this.pageInput.max = String(total);
+		// Not while the user is typing a number
+		if (activeDocument.activeElement !== this.pageInput) this.pageInput.value = String(current + 1);
+		this.pageTotalEl.setText(`/ ${total}`);
 	}
 
-	private scrollToPage(i: number) {
+	/** Arrows scroll smoothly; a typed page number goes there at once. */
+	private scrollToPage(i: number, smooth = true) {
 		const page = this.pages[Math.max(0, Math.min(this.pages.length - 1, i))];
-		if (page) this.scrollEl.scrollTo({ top: page.el.offsetTop - 12, behavior: "smooth" });
+		if (page) this.scrollEl.scrollTo({ top: page.el.offsetTop - 12, behavior: smooth ? "smooth" : "auto" });
 	}
 
 	// ---------- Export ----------
@@ -479,10 +725,11 @@ export class ExportModal extends Modal {
 			const bytes = this.stamped;
 			if (!bytes || this.stampedVersion !== this.version) throw new Error(t.errors.generation);
 
-			const { fs, path, dialog, shell } = desktop();
+			const { fs, path, dialog } = desktop();
 			if (!dialog) throw new Error(t.errors.noDialog);
 			const s = this.plugin.settings;
-			const name = `${this.file.basename}.pdf`;
+			const props = noteProps(this.app.metadataCache.getFileCache(this.file)?.frontmatter);
+			const name = `${fileNameFrom(s.fileName, { page: 1, pages: 1, title: this.file.basename, date: formatDate(this.effective()), props })}.pdf`;
 			const res = await dialog.showSaveDialog({
 				defaultPath: s.lastExportDir ? path.join(s.lastExportDir, name) : name,
 				filters: [{ name: "PDF", extensions: ["pdf"] }],
@@ -495,10 +742,10 @@ export class ExportModal extends Modal {
 			s.lastExportDir = path.dirname(target);
 			await this.persist();
 			new Notice(t.exportModal.exported(target));
-			if (s.openAfterExport) shell?.openPath(target).catch((e: unknown) => console.error("[pdf-setup]", e));
+			if (s.openAfterExport) void openWithSystem(target);
 			this.close();
 		} catch (e) {
-			console.error("[pdf-setup]", e);
+			logError(e);
 			new Notice(t.exportModal.failed(describeError(e)));
 		} finally {
 			if (!this.closed) this.exportBtn.setDisabled(false).setButtonText(t.exportModal.export);

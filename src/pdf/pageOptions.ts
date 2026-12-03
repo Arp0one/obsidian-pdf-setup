@@ -1,5 +1,5 @@
 import type { PdfSetupSettings } from "../settings/model";
-import { CUSTOM_MAX_MM, CUSTOM_MIN_MM, MARGIN_PRESET_MM, PAGE_SIZES } from "../settings/model";
+import { CUSTOM_MAX_MM, CUSTOM_MIN_MM, MARGIN_PRESET_MM, PAGE_SIZES, ZONE_IMAGE_MAX } from "../settings/model";
 
 /** Options passed to Obsidian's PDF engine (Electron `printToPDF`). */
 export interface PageOptions {
@@ -14,6 +14,21 @@ export interface PageOptions {
 
 /** Horizontal padding Obsidian adds around a printed note (`.print { --file-margins: 32px }`), in points. */
 const OBSIDIAN_PRINT_PADDING_PT = 24;
+
+/** Space kept between the header / footer line and the note, in points */
+const LINE_GAP = 8;
+
+/**
+ * Tallest logo the header ("header") or footer ("footer") can hold, in points: the space
+ * between the page edge distance and the note, given the page margin. A logo can never be
+ * taller than its margin allows, so it never pushes or overlaps the note.
+ */
+export function maxLogoHeight(s: PdfSetupSettings, part: "header" | "footer"): number {
+	const mm = marginsMm(s);
+	const marginPt = ((part === "header" ? mm.top : mm.bottom) * 72) / 25.4;
+	const free = Math.max(marginPt, s.marginVertical + s.fontSize + LINE_GAP) - s.marginVertical - LINE_GAP;
+	return Math.max(0, Math.min(ZONE_IMAGE_MAX, Math.floor(free)));
+}
 
 /** A custom paper side always within the allowed range, whatever was stored. */
 const sizeMm = (v: number) => (Number.isFinite(v) ? Math.min(CUSTOM_MAX_MM, Math.max(CUSTOM_MIN_MM, v)) : 210);
@@ -35,15 +50,18 @@ export function marginsMm(s: PdfSetupSettings) {
 export function pageOptions(s: PdfSetupSettings): PageOptions {
 	const mm = marginsMm(s);
 	const inch = (v: number) => v / 25.4;
-	const room = (s.marginVertical + s.fontSize + 8) / 72;
+	// Room for the header / footer text. Logos never need more: their height is limited to the
+	// space the margin leaves (see maxLogoHeight), so a logo never changes the page margins.
+	const room = (s.marginVertical + s.fontSize + LINE_GAP) / 72;
 	const round = (n: number) => Math.round(n * 1000) / 1000;
-	const scale = Math.min(2, Math.max(0.1, s.scalePercent / 100));
+	// Content at its normal size; the note name is not added (the cover page can show it)
+	const scale = 1;
 	// Obsidian pads the printed note by --file-margins (32 px = 24 pt at 100 %) on each side.
 	// It is taken off the left and right page margins so the text starts exactly at the chosen
 	// margin, in line with the header and footer.
 	const padding = (OBSIDIAN_PRINT_PADDING_PT * scale) / 72;
 	return {
-		includeName: s.includeName,
+		includeName: false,
 		pageSize:
 			s.pageSize === "Custom"
 				? { width: round(sizeMm(s.customWidth) / 25.4), height: round(sizeMm(s.customHeight) / 25.4) }

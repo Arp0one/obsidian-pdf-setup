@@ -1,4 +1,4 @@
 import en, { Strings } from "./en";
 
-/** Interface strings (English). Kept in one module so that the interface can be translated later. */
+/** Interface strings (English only), kept in one place. */
 export const t: Strings = en;

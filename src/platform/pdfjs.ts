@@ -27,13 +27,17 @@ export interface PdfDocument {
 }
 
 interface PdfJs {
-	getDocument(source: { data: Uint8Array }): { promise: Promise<PdfDocument> };
+	getDocument(source: { data: Uint8Array; isEvalSupported?: boolean }): { promise: Promise<PdfDocument> };
 }
 
-/** Opens a PDF. pdf.js may transfer the buffer to its worker, so it receives a copy. */
+/**
+ * Opens a PDF. pdf.js may transfer the buffer to its worker, so it receives a copy.
+ * Fonts are drawn without generated code (isEvalSupported: false), as in Obsidian's own
+ * viewer: a PDF from the vault can never run code, even through a future pdf.js flaw.
+ */
 export async function openPdf(bytes: Uint8Array): Promise<PdfDocument> {
 	const pdfjs = (await loadPdfJs()) as PdfJs;
-	return pdfjs.getDocument({ data: bytes.slice() }).promise;
+	return pdfjs.getDocument({ data: bytes.slice(), isEvalSupported: false }).promise;
 }
 
 export function isCancelled(e: unknown): boolean {

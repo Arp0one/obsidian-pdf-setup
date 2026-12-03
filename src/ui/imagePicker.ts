@@ -1,5 +1,6 @@
 import { App, FuzzyMatch, FuzzySuggestModal, Notice, Platform, TFile } from "obsidian";
 import { desktop } from "../platform/desktop";
+import { UserError } from "../export/errors";
 import { t } from "../i18n";
 
 const IMAGE_EXT = /^(png|jpe?g)$/i;
@@ -70,9 +71,9 @@ export async function importImageFromComputer(app: App, sourceNotePath?: string)
 	if (res.canceled || !src) return null;
 
 	const stat = await fs.promises.stat(src);
-	if (stat.size > MAX_IMAGE_BYTES) throw new Error(t.image.tooLarge);
+	if (stat.size > MAX_IMAGE_BYTES) throw new UserError(t.image.tooLarge);
 	const bytes = await fs.promises.readFile(src);
-	if (!looksLikePngOrJpeg(bytes)) throw new Error(t.image.invalid);
+	if (!looksLikePngOrJpeg(bytes)) throw new UserError(t.image.invalid);
 
 	const target = await app.fileManager.getAvailablePathForAttachment(path.basename(src), sourceNotePath);
 	const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;

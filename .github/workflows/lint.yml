@@ -1,6 +1,6 @@
 name: Lint
 
-# Checks the code with Obsidian's official rules and builds it on every push and pull request.
+# Checks the code with Obsidian's official rules, runs the tests and builds it on every push and pull request.
 on:
   push:
     branches: ["main"]
@@ -22,4 +22,5 @@ jobs:
 
       - run: npm ci
       - run: npm run lint
+      - run: npm test
       - run: npm run build

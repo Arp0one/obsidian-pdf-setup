@@ -37,7 +37,7 @@ interface OpenDialogOptions extends SaveDialogOptions {
 	title?: string;
 }
 
-interface ElectronDialog {
+export interface ElectronDialog {
 	showSaveDialog(options: SaveDialogOptions): Promise<{ canceled: boolean; filePath?: string }>;
 	showOpenDialog(options: OpenDialogOptions): Promise<{ canceled: boolean; filePaths: string[] }>;
 }
@@ -76,4 +76,14 @@ export function desktop(): Desktop {
 		shell: electron.remote?.shell ?? electron.shell ?? null,
 	};
 	return cached;
+}
+
+/** Opens a file with the system's default app (for example an exported PDF). Errors are only logged. */
+export async function openWithSystem(path: string): Promise<void> {
+	try {
+		const error = await desktop().shell?.openPath(path);
+		if (error) console.error("[pdf-setup]", error);
+	} catch (e) {
+		console.error("[pdf-setup]", e);
+	}
 }

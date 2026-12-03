@@ -125,7 +125,12 @@ async function generate(app: App, file: TFile, options: PageOptions): Promise<Ui
 		return await fs.promises.readFile(tmp);
 	} finally {
 		activeDocument.body.removeClass("pdfs-generating");
-		fs.promises.unlink(tmp).catch(() => undefined);
+		// The temporary file is always deleted (it may not exist if the export failed)
+		try {
+			await fs.promises.unlink(tmp);
+		} catch {
+			// Nothing to delete
+		}
 	}
 }
 

@@ -1,11 +1,11 @@
-import { FileView, TFile, ViewStateResult, WorkspaceLeaf, setIcon } from "obsidian";
+import { FileView, TFile, ViewStateResult, WorkspaceLeaf, normalizePath, setIcon } from "obsidian";
 import type PdfSetupPlugin from "../main";
 import { Line, appliesToPage, footerLine, formatDate, headerLine } from "../pdf/headerFooter";
-import { ALIGNS } from "../settings/model";
+import { ALIGNS, ZONE_IMAGE_DEFAULT } from "../settings/model";
 import { PdfDocument, PdfRenderTask, isCancelled, openPdf, renderRatio } from "../platform/pdfjs";
 import { PdfOverrideModal } from "../ui/overrideModal";
 import { MIN_INSET } from "../pdf/stamp";
-import { describeError } from "../export/errors";
+import { describeError, logError } from "../export/errors";
 import { t } from "../i18n";
 
 export const VIEW_TYPE_PDF = "pdf-setup-viewer";
@@ -61,7 +61,7 @@ export class PdfSetupView extends FileView {
 		private plugin: PdfSetupPlugin
 	) {
 		super(leaf);
-		this.showHeaderFooter = plugin.settings.showInViewer;
+		this.showHeaderFooter = true;
 		this.buildUi();
 	}
 
@@ -163,7 +163,7 @@ export class PdfSetupView extends FileView {
 		try {
 			doc = await openPdf(new Uint8Array(await this.app.vault.readBinary(file)));
 		} catch (e) {
-			console.error("[pdf-setup]", e);
+			logError(e);
 			if (token === this.loadToken) this.pagesEl.createDiv({ cls: "pdfs-error", text: t.viewer.cannotOpen(describeError(e)) });
 			return;
 		}
@@ -173,20 +173,19 @@ export class PdfSetupView extends FileView {
 		}
 		this.pdf = doc;
 
-		const sizes: { w: number; h: number }[] = [];
-		for (let i = 1; i <= doc.numPages; i++) {
-			const vp = (await doc.getPage(i)).getViewport({ scale: 1 });
-			sizes.push({ w: vp.width, h: vp.height });
-			if (token !== this.loadToken) return;
-		}
+		// Every page starts with the size of the first one, so a long PDF opens at once; a page
+		// of another size is resized when it is first drawn (see renderSlot).
+		const first = (await doc.getPage(1)).getViewport({ scale: 1 });
+		if (token !== this.loadToken) return;
 
 		this.observer = new IntersectionObserver((entries) => this.onIntersect(entries), { root: this.scrollEl, rootMargin: "600px 0px" });
-		this.slots = sizes.map((sz, index) => this.createSlot(index, sz.w, sz.h));
+		this.slots = Array.from({ length: doc.numPages }, (_, index) => this.createSlot(index, first.width, first.height));
 		this.pageCountEl.setText(`/ ${doc.numPages}`);
 
 		const pending = this.pendingState;
 		this.pendingState = null;
-		const initial = pending?.scale ?? this.plugin.settings.defaultZoom;
+		// A PDF opens fitted to the width, unless the tab had its own zoom
+		const initial = pending?.scale ?? 0;
 		this.fitWidth = !initial;
 		this.scale = initial ? clamp(initial, MIN_ZOOM, MAX_ZOOM) : this.computeFitScale();
 		this.layout();
@@ -233,6 +232,24 @@ export class PdfSetupView extends FileView {
 	}
 
 	// ---------- Layout and zoom ----------
+
+	/**
+	 * Gives a page its real size once known. When the page is above the reading position, the
+	 * scroll is shifted by the same amount, so what is on screen does not move.
+	 */
+	private resizeSlot(slot: PageSlot, width: number, height: number) {
+		const before = slot.el.offsetHeight;
+		const above = slot.el.offsetTop + before <= this.scrollEl.scrollTop;
+		slot.width = width;
+		slot.height = height;
+		slot.el.setCssStyles({ width: `${width * this.scale}px`, height: `${height * this.scale}px` });
+		if (above) this.scrollEl.scrollTop += slot.el.offsetHeight - before;
+		if (this.fitWidth) {
+			// A wider page changes the width to fit
+			const fit = this.computeFitScale();
+			if (Math.abs(fit - this.scale) > 1e-3) this.applyScale(fit);
+		}
+	}
 
 	private layout() {
 		for (const s of this.slots) s.el.setCssStyles({ width: `${s.width * this.scale}px`, height: `${s.height * this.scale}px` });
@@ -330,9 +347,11 @@ export class PdfSetupView extends FileView {
 		slot.task?.cancel();
 		slot.task = null;
 
-		const scale = this.scale;
 		const page = await this.pdf.getPage(slot.index + 1);
 		if (id !== slot.renderId) return;
+		const natural = page.getViewport({ scale: 1 });
+		if (Math.abs(natural.width - slot.width) > 0.5 || Math.abs(natural.height - slot.height) > 0.5) this.resizeSlot(slot, natural.width, natural.height);
+		const scale = this.scale;
 
 		const viewport = page.getViewport({ scale });
 		const ratio = renderRatio(viewport.width, viewport.height);
@@ -347,7 +366,7 @@ export class PdfSetupView extends FileView {
 		try {
 			await task.promise;
 		} catch (e) {
-			if (!isCancelled(e)) console.error("[pdf-setup]", e);
+			if (!isCancelled(e)) logError(e);
 			return;
 		}
 		if (id !== slot.renderId) return;
@@ -385,9 +404,28 @@ export class PdfSetupView extends FileView {
 			slot.footer.toggleClass("is-hidden", !show);
 			if (!show) continue;
 			const ctx = { page: slot.index + 1, pages: this.slots.length, title, date };
-			fillLine(slot.header, headerLine(s, ctx));
-			fillLine(slot.footer, footerLine(s, ctx));
+			this.fillLine(slot.header, headerLine(s, ctx), k);
+			this.fillLine(slot.footer, footerLine(s, ctx), k);
 		}
+	}
+
+	/** Fills the three positions of a header or footer: logo (if any) then text. */
+	private fillLine(el: HTMLElement, line: Line, scale: number) {
+		ALIGNS.forEach((align, i) => {
+			const span = el.children[i];
+			if (!span?.instanceOf(HTMLElement)) return;
+			span.empty();
+			const zone = line.find((z) => z.align === align);
+			if (!zone) return;
+			if (zone.image) {
+				const file = this.app.vault.getAbstractFileByPath(normalizePath(zone.image));
+				if (file instanceof TFile) {
+					const img = span.createEl("img", { cls: "pdfs-hf-logo", attr: { src: this.app.vault.getResourcePath(file), alt: "" } });
+					img.setCssStyles({ height: `${(zone.imageHeight ?? ZONE_IMAGE_DEFAULT) * scale}px` });
+				}
+			}
+			if (zone.text) span.createSpan({ text: zone.text });
+		});
 	}
 
 	editOverride() {
@@ -401,9 +439,7 @@ export class PdfSetupView extends FileView {
 	}
 }
 
-function fillLine(zone: HTMLElement, line: Line) {
-	ALIGNS.forEach((align, i) => zone.children[i]?.setText(line.find((z) => z.align === align)?.text ?? ""));
-}
+
 
 function clamp(v: number, min: number, max: number) {
 	return Math.min(max, Math.max(min, v));
