@@ -6,64 +6,84 @@
 ![Desktop only](https://img.shields.io/badge/platform-desktop-lightgrey)
 [![License: MIT](https://img.shields.io/github/license/Arp0one/obsidian-pdf-setup?color=blue)](LICENSE)
 
-**Export your notes to PDF like a word processor: see every page before saving, add a header, a footer and a cover page.**
+Export your Obsidian notes to PDF like a word processor: see every page before saving, and add a header, a footer, a cover page and a watermark.
 
 ![A note exported with PDF Setup: cover page, header and footer](assets/pdf-pages.png)
 
 ## Features
 
-- 👀 **Real preview**: see the actual pages before exporting. What you see is what you get.
-- 📄 **Header and footer**: text and logo on the left, center and right, with page numbers, title, date and note properties.
-- 📘 **Cover page**: title, subtitle, author, date and up to two logos placed anywhere, in five styles, with solid colors or gradients.
-- 💧 **Watermark**: a see-through text across every page, such as DRAFT or CONFIDENTIAL.
-- 📐 **Page layout**: A4, Letter, A3, A5, Legal or custom size, portrait or landscape, margins.
-- 🗂️ **Profiles**: save a complete setup (for example "Company"), apply it to any note in one click, share it as a file.
-- 📁 **Folder export**: one PDF per note, or all the notes of a folder in one PDF.
-- 📝 **Per-note settings**: each note remembers its own header, footer and cover page.
+- **Real preview** of the pages before you save.
+- **Header and footer** with text or a logo on the left, center and right: page numbers, title, date, note properties.
+- **Cover page** in five styles, with solid colors or gradients and up to two logos.
+- **Watermark** such as DRAFT or CONFIDENTIAL.
+- **Page layout**: A4, Letter, A3, A5, Legal or custom size, portrait or landscape, margins.
+- **Profiles** to reuse a complete setup on any note, and share it with others.
+- **Folder export**: one PDF per note, or a whole folder in one PDF.
 
-![The export dialog: real preview on the left, settings on the right](assets/export-dialog.png)
+![The export dialog: preview on the left, settings on the right](assets/export-dialog.png)
 
 ## Install
 
 1. Download `pdf-setup-x.x.x.zip` from the [latest release](https://github.com/Arp0one/obsidian-pdf-setup/releases/latest).
-2. Unzip it into `<your vault>/.obsidian/plugins/` (you get a `pdf-setup` folder).
-3. In Obsidian, open *Settings → Community plugins*, reload the list and enable **PDF Setup**.
+2. Unzip it into `<your vault>/.obsidian/plugins/`. You get a `pdf-setup` folder.
+3. In Obsidian, open **Settings > Community plugins**, reload the list and turn on **PDF Setup**.
 
 ## Use
 
-1. Open a note.
-2. Right-click it and choose **Export to PDF…**, or run the command **PDF Setup: Export current note to PDF**.
-3. Adjust the settings, check the preview, click **Export PDF**.
+**Export a note**
 
-In the header, footer and cover page, `{page}`, `{pages}`, `{title}` and `{date}` are replaced automatically, and so is any property of the note: `{author}` gives the note's `author` property. The **{ }** button next to each text inserts them for you.
+1. Right-click a note and choose **Export to PDF…**, or run the command **PDF Setup: Export current note to PDF**.
+2. Set the page, header, footer, cover page and watermark. The preview follows each change.
+3. Click **Export PDF** and choose where to save the file.
 
-To export a whole folder, right-click it and choose **Export folder to PDF…**.
+Each note remembers its own settings for the next export.
+
+**Insert note details**
+
+In the header, footer, cover page and watermark, these words in braces are replaced when exporting:
+
+| Write | You get |
+|---|---|
+| `{page}` and `{pages}` | the page number and the number of pages |
+| `{title}` | the note name |
+| `{date}` | today's date |
+| `{author}`, `{status}`... | any property of the note |
+
+The **{ }** button next to each text field inserts them for you.
+
+**Save a profile**
+
+In the export dialog, click **+** next to **Profile**, give it a name, set it up, then click the save button. Choose it on any other note to apply everything at once. In the plugin settings you can pick a default profile and export or import profiles.
+
+**Export a folder**
+
+Right-click a folder and choose **Export folder to PDF…**.
+
+> [!TIP]
+> To open this dialog from Obsidian's own **Export to PDF** command too, turn on **Replace the Export to PDF dialog** in the plugin settings.
 
 <details>
 <summary><b>Cover page settings</b></summary>
 
-![Cover page settings, Banner style](assets/cover-page-settings.png)
+![Cover page settings](assets/cover-page-settings.png)
 
 </details>
-
-> [!TIP]
-> To open this dialog from Obsidian's own **Export to PDF** command, turn on **Replace the Export to PDF dialog** in the plugin settings.
 
 ## Good to know
 
 - Desktop only (Windows, macOS, Linux), Obsidian 1.13 or later.
-- Header, footer and cover page support Latin characters with accents; other characters (emoji, other alphabets) are replaced with `?`.
-- Also includes a PDF viewer that shows the header and footer over PDF files of your vault.
+- Header, footer, cover page and watermark support Latin letters with accents. Other characters, such as emoji or other alphabets, are replaced with `?`.
+- The plugin also includes a PDF viewer that shows the header and footer over the PDF files of your vault.
 
-## Privacy and disclosures
+## Privacy
 
 - **No network access, no telemetry, no account.** Nothing leaves your computer.
-- **Files outside the vault**: exported PDFs (one note or a whole folder) are saved where you choose. The preview briefly writes a temporary file to your system's temporary folder and deletes it right away. A logo imported from your computer is copied into your vault. **Export profiles** and **Import profiles** write and read the profiles file you choose.
-- **Undocumented Obsidian API**: Obsidian has no public API for its PDF export. The plugin reuses Obsidian's internal export (hidden) so the result matches it exactly, and adjusts its print padding during its own exports only. Opening PDF files with this plugin's viewer (an option, off by default) also uses an internal API. Everything is restored when the plugin is disabled.
+- **Files outside the vault**: exported PDFs and profiles files are saved where you choose, and imported profiles files are read from where you choose. While preparing the preview, the plugin writes a temporary file to your system's temporary folder and deletes it right away. A logo imported from your computer is copied into your vault.
+- **Undocumented Obsidian API**: Obsidian has no public API for its PDF export. The plugin uses Obsidian's own export engine, hidden, so the result matches it exactly, and adjusts its print padding during its own exports only. Opening PDF files with this plugin's viewer, an option that is off by default, also uses an internal API. Everything is restored when the plugin is turned off.
 
 ## Credits
 
-Built with [pdf-lib](https://github.com/Hopding/pdf-lib) (MIT, with pako, MIT and Zlib, and tslib, 0BSD) and [monkey-around](https://github.com/pjeby/monkey-around) (ISC). Full notices in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+Built with [pdf-lib](https://github.com/Hopding/pdf-lib) (MIT, including pako, MIT and Zlib, and tslib, 0BSD) and [monkey-around](https://github.com/pjeby/monkey-around) (ISC). Full notices in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 Released under the [MIT License](LICENSE).
 
@@ -78,11 +98,6 @@ npm test        # unit tests
 npm run build   # type check and production build
 ```
 
-**Release**: the tag must be exactly the version in `manifest.json`, without `v`.
-
-- First release: `git tag 1.0.0 && git push --tags`.
-- Next ones: `npm version patch` (or `minor`, `major`), then `git push --follow-tags`.
-
-The GitHub workflow builds the plugin and creates a draft release with `main.js`, `manifest.json` and `styles.css`.
+To release, push a tag equal to the version in `manifest.json`, without `v` (for example `1.1.1`). The GitHub workflow builds the plugin and attaches `main.js`, `manifest.json` and `styles.css` to the release.
 
 </details>

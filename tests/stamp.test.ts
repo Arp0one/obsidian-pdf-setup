@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PDFDocument, StandardFonts, degrees } from "pdf-lib";
+import { PDFArray, PDFDocument, PDFName, PDFRawStream, StandardFonts, decodePDFRawStream, degrees } from "pdf-lib";
 import { EncryptedPdfError, gradientStripes, stampPdf } from "../src/pdf/stamp";
 import { noteProps } from "../src/pdf/headerFooter";
 import { DEFAULT_SETTINGS, PdfSetupSettings } from "../src/settings/model";
@@ -14,6 +14,16 @@ async function samplePdf(): Promise<Uint8Array> {
 	const rotated = doc.addPage([595, 842]);
 	rotated.setRotation(degrees(90));
 	return doc.save();
+}
+
+/** Decoded drawing instructions of a page (all its content streams, in upper case). */
+function pageContent(doc: PDFDocument, index: number): string {
+	const contents = doc.context.lookup(doc.getPage(index).node.get(PDFName.of("Contents")));
+	const parts = contents instanceof PDFArray ? contents.asArray().map((r) => doc.context.lookup(r)) : [contents];
+	return parts
+		.map((p) => (p instanceof PDFRawStream ? new TextDecoder("latin1").decode(decodePDFRawStream(p).decode()) : ""))
+		.join("\n")
+		.toUpperCase();
 }
 
 async function pageCount(bytes: Uint8Array) {
@@ -40,6 +50,15 @@ describe("stampPdf", () => {
 		});
 		expect(marked.length).toBeGreaterThan(plain.length);
 		expect(await pageCount(marked)).toBe(3);
+	});
+
+	it("keeps the watermark off the cover page", async () => {
+		const out = await stampPdf(await samplePdf(), settings({ coverEnabled: true, watermarkText: "DRAFT" }), "Report", { cover: true, watermark: true });
+		const doc = await PDFDocument.load(out);
+		// Page text is written as hexadecimal character codes: "DRAFT" is 4452414654
+		const hasWatermark = (index: number) => pageContent(doc, index).includes("4452414654");
+		expect(hasWatermark(0)).toBe(false);
+		for (let i = 1; i < doc.getPageCount(); i++) expect(hasWatermark(i)).toBe(true);
 	});
 
 	it("adds nothing for an empty watermark", async () => {

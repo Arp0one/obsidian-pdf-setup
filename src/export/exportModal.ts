@@ -27,6 +27,9 @@ interface PreviewPage {
  * The note is laid out by Obsidian's own engine, then header, footer and cover are added.
  * The saved file is exactly the one displayed.
  */
+/** Preview zoom levels, relative to the whole page in view */
+const ZOOM_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
+
 /** The plugin's default settings, as a profile ("Default settings" and new profiles). */
 function defaultValues(): ProfileValues {
 	return profileValues(DEFAULT_SETTINGS);
@@ -47,6 +50,9 @@ export class ExportModal extends Modal {
 	private pages: PreviewPage[] = [];
 	private observer: IntersectionObserver | null = null;
 	private current = 0;
+	/** Preview zoom: 1 = the whole page fits in view, 2 = twice as large, and so on */
+	private zoom = 1;
+	private zoomLabel!: HTMLElement;
 	private closed = false;
 	private warnedLogo = "";
 	private scrollFrame = 0;
@@ -522,7 +528,7 @@ export class ExportModal extends Modal {
 		const label = nav.createDiv({ cls: "pdfs-pv-label" });
 		this.labelEl = label.createSpan({ cls: "pdfs-pv-cover", text: t.preview.title });
 		this.pageInput = label.createEl("input", {
-			cls: "pdfs-pv-page",
+			cls: "pdfs-pv-page-input",
 			attr: { type: "number", min: "1", "aria-label": t.preview.goToPage },
 		});
 		this.pageTotalEl = label.createSpan();
@@ -543,16 +549,50 @@ export class ExportModal extends Modal {
 		});
 		this.iconButton(nav, "chevron-up", t.preview.previous, () => this.scrollToPage(this.current - 1));
 		this.iconButton(nav, "chevron-down", t.preview.next, () => this.scrollToPage(this.current + 1));
+		// Zoom: smaller, whole page (shows the level, click to come back), larger
+		this.iconButton(nav, "zoom-out", t.preview.zoomOut, () => this.stepZoom(-1));
+		this.zoomLabel = nav.createEl("button", { cls: "pdfs-pv-zoom", attr: { "aria-label": t.preview.zoomFit } });
+		this.zoomLabel.addEventListener("click", () => this.setZoom(1));
+		this.iconButton(nav, "zoom-in", t.preview.zoomIn, () => this.stepZoom(1));
+		this.updateZoomLabel();
 		this.iconButton(nav, "maximize-2", t.preview.zoom, () => {
 			this.modalEl.toggleClass("is-zoomed", !this.modalEl.hasClass("is-zoomed"));
-			// Page width changed: draw the pages again at the new size
-			window.setTimeout(() => this.pdf && void this.layoutPages(this.pdf, this.token), 50);
+			// Room changed: draw the pages again at the new size
+			window.setTimeout(() => this.pdf && void this.layoutPages(this.pdf, this.token, true), 50);
 		});
 
 		const stage = side.createDiv({ cls: "pdfs-pv-stage" });
 		this.scrollEl = stage.createDiv({ cls: "pdfs-pv-scroll", attr: { tabindex: "-1" } });
 		this.statusEl = stage.createDiv({ cls: "pdfs-pv-status" });
 		this.scrollEl.addEventListener("scroll", () => this.onScroll());
+		// Ctrl + mouse wheel (or a trackpad pinch) zooms, as in a PDF reader
+		this.scrollEl.addEventListener(
+			"wheel",
+			(e) => {
+				if (!e.ctrlKey) return;
+				e.preventDefault();
+				this.stepZoom(e.deltaY < 0 ? 1 : -1);
+			},
+			{ passive: false }
+		);
+	}
+
+	private stepZoom(direction: 1 | -1) {
+		const index = ZOOM_STEPS.findIndex((z) => z >= this.zoom - 1e-6);
+		const next = ZOOM_STEPS[Math.min(ZOOM_STEPS.length - 1, Math.max(0, (index < 0 ? ZOOM_STEPS.length - 1 : index) + direction))];
+		if (next !== undefined) this.setZoom(next);
+	}
+
+	/** Changes the zoom and draws the pages again, staying on the same page. */
+	private setZoom(zoom: number) {
+		if (Math.abs(zoom - this.zoom) < 1e-6) return;
+		this.zoom = zoom;
+		this.updateZoomLabel();
+		if (this.pdf) void this.layoutPages(this.pdf, this.token, true);
+	}
+
+	private updateZoomLabel() {
+		this.zoomLabel.setText(this.zoom === 1 ? t.preview.wholePage : `${Math.round(this.zoom * 100)} %`);
 	}
 
 	private iconButton(parent: HTMLElement, icon: string, label: string, onClick: () => void) {
@@ -621,13 +661,23 @@ export class ExportModal extends Modal {
 	 * Shows all pages one below the other. The pages in view are drawn before the old preview
 	 * is replaced (no blank flash), the others as they scroll into view.
 	 */
-	private async layoutPages(doc: PdfDocument, token: number) {
-		const width = Math.floor(Math.max(200, this.scrollEl.clientWidth - 24));
+	/**
+	 * Shows all pages one below the other. At zoom 1 the whole page fits in view (width and
+	 * height); other zoom levels multiply that size. `keepPage` scrolls back to the page that
+	 * was in view (after a zoom change), instead of keeping the scroll position.
+	 */
+	private async layoutPages(doc: PdfDocument, token: number, keepPage = false) {
 		const ratios: number[] = [];
 		for (let i = 1; i <= doc.numPages; i++) {
 			const vp = (await doc.getPage(i)).getViewport({ scale: 1 });
 			ratios.push(vp.width / vp.height);
 		}
+		const roomW = Math.max(120, this.scrollEl.clientWidth - 24);
+		const roomH = Math.max(120, (this.scrollEl.clientHeight || 600) - 24);
+		// The whole of the first page fits; the others share its width
+		const fit = Math.min(roomW, roomH * (ratios[0] ?? 0.7071));
+		const width = Math.floor(Math.max(80, fit * this.zoom));
+		const keepIndex = this.current;
 		const discard = () => {
 			if (doc !== this.pdf) void doc.destroy();
 		};
@@ -657,7 +707,12 @@ export class ExportModal extends Modal {
 		this.observer?.disconnect();
 		this.scrollEl.empty();
 		this.scrollEl.appendChild(list);
-		this.scrollEl.scrollTop = scrollTop;
+		if (keepPage) {
+			const target = pages[Math.min(keepIndex, pages.length - 1)];
+			this.scrollEl.scrollTop = target ? target.el.offsetTop - 12 : 0;
+		} else {
+			this.scrollEl.scrollTop = scrollTop;
+		}
 
 		this.observer = new IntersectionObserver(
 			(entries) => {

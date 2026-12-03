@@ -151,8 +151,9 @@ export async function stampPdf(bytes: ArrayBuffer | Uint8Array, s: PdfSetupSetti
 		drawLine(footerLine(s, ctx), false);
 	});
 
-	if (withCover) await insertCover(doc, s, { title, date, props: opts.props }, opts.logo ?? null, opts.logo2 ?? null);
+	// The watermark goes on the content pages only: it is written before the cover page is added
 	if (opts.watermark) await drawWatermark(doc, s, { page: 1, pages: 1, title, date, props: opts.props });
+	if (withCover) await insertCover(doc, s, { title, date, props: opts.props }, opts.logo ?? null, opts.logo2 ?? null);
 	setOpenView(doc);
 	return doc.save();
 }
@@ -194,7 +195,7 @@ function visualFrame(page: PDFPage) {
 }
 
 /**
- * Writes the watermark across every page (cover page included): one line along the page
+ * Writes the watermark across every content page (not the cover page): one line along the page
  * diagonal, sized to about 60 % of it, see-through so the content stays readable.
  */
 async function drawWatermark(doc: PDFDocument, s: PdfSetupSettings, ctx: TemplateContext) {
