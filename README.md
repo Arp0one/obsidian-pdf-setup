@@ -8,7 +8,7 @@
 
 Export your Obsidian notes to PDF like a word processor: see every page before saving, and add a header, a footer, a cover page and a watermark.
 
-![A note exported with PDF Setup: cover page, header and footer](assets/pdf-pages.png)
+![A note exported with PDF Setup: cover page, header and footer](assets/cover-page.png)
 
 ## Features
 
@@ -63,9 +63,9 @@ Right-click a folder and choose **Export folder to PDF…**.
 > To open this dialog from Obsidian's own **Export to PDF** command too, turn on **Replace the Export to PDF dialog** in the plugin settings.
 
 <details>
-<summary><b>Cover page settings</b></summary>
+<summary><b>Settings</b></summary>
 
-![Cover page settings](assets/cover-page-settings.png)
+![Settings](assets/settings.png)
 
 </details>
 
